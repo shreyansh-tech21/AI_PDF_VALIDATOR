@@ -87,14 +87,17 @@ async def analyze_pdf(
             detail=f"File too large. Max size: {MAX_UPLOAD_BYTES // (1024*1024)} MB",
         )
 
-    with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
-        tmp.write(content)
-        tmp_path = tmp.name
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp_in:
+        tmp_in.write(content)
+        tmp_path = tmp_in.name
 
+    out_path = None
     try:
         text = extract_text(tmp_path)
         classification_dict = classify_investment_summary(text)
-        out_path = highlight_errors_in_pdf(tmp_path, classification_dict)
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp_out:
+            out_path = tmp_out.name
+        highlight_errors_in_pdf(tmp_path, classification_dict, output_path=out_path)
 
         classification = ClassificationResult(
             maturity_date=classification_dict.get("maturity_date"),
@@ -105,7 +108,7 @@ async def analyze_pdf(
         )
 
         highlighted_b64 = None
-        if include_highlighted_pdf and Path(out_path).exists():
+        if include_highlighted_pdf and out_path and Path(out_path).exists():
             with open(out_path, "rb") as f:
                 highlighted_b64 = base64.b64encode(f.read()).decode("utf-8")
 
@@ -114,3 +117,5 @@ async def analyze_pdf(
         raise HTTPException(status_code=500, detail=str(e))
     finally:
         Path(tmp_path).unlink(missing_ok=True)
+        if out_path:
+            Path(out_path).unlink(missing_ok=True)

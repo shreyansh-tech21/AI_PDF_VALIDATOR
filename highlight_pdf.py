@@ -5,6 +5,7 @@ Saves highlighted PDFs to highlighted_pdfs/.
 
 import os
 from pathlib import Path
+from typing import Optional
 
 import fitz
 
@@ -28,12 +29,14 @@ def _highlight_text_on_page(page, text: str, color: tuple) -> None:
         annot.update()
 
 
-def highlight_errors_in_pdf(pdf_path: str, classification: dict) -> str:
+def highlight_errors_in_pdf(pdf_path: str, classification: dict, output_path: Optional[str] = None) -> str:
     """
-    Open the PDF, highlight regions that match the reported errors, save to highlighted_pdfs/.
+    Open the PDF, highlight regions that match the reported errors, save to file.
 
     classification: dict with keys maturity_date, client_name, total
                    values: "present"|"missing", "consistent"|"inconsistent", "correct"|"incorrect"
+
+    output_path: if given, save here; otherwise save to highlighted_pdfs/<input_filename>.
 
     Returns path to the saved highlighted PDF.
     """
@@ -50,7 +53,7 @@ def highlight_errors_in_pdf(pdf_path: str, classification: dict) -> str:
         if classification.get("total") == "incorrect":
             _highlight_text_on_page(page, "Total:", COLORS["total"])
 
-    out_path = OUTPUT_DIR / path.name
+    out_path = output_path if output_path else OUTPUT_DIR / path.name
     doc.save(str(out_path))
     doc.close()
     return str(out_path)

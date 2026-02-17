@@ -6,6 +6,7 @@ Works with any PDF; Investment Summary fields are validated when applicable.
 
 import base64
 import os
+import tempfile
 from pathlib import Path
 
 import fitz
@@ -30,9 +31,9 @@ def call_analyze_api(pdf_bytes: bytes, filename: str) -> dict:
     return r.json()
 
 
-def pdf_bytes_to_images(pdf_bytes: bytes, dpi: int = 150) -> list[bytes]:
+def pdf_to_images(pdf_path: str, dpi: int = 150) -> list[bytes]:
     """Render each PDF page to PNG bytes for preview."""
-    doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+    doc = fitz.open(pdf_path)
     images = []
     for page in doc:
         pix = page.get_pixmap(dpi=dpi)
@@ -80,10 +81,15 @@ st.markdown(
 st.title("📄 PDF Document Auditor")
 st.caption("Upload any PDF. Select a file to analyze—we validate Investment Summary fields (maturity date, client name, total) when applicable.")
 
-# Clear previous results when a different file is uploaded
+# Clear previous results when a different file is uploaded (delete temp highlighted file)
 def clear_analysis_state():
+    old_path = st.session_state.pop("analysis_out_path", None)
+    if old_path and Path(old_path).exists():
+        try:
+            Path(old_path).unlink()
+        except OSError:
+            pass
     st.session_state.pop("analysis_result", None)
-    st.session_state.pop("analysis_highlighted_pdf_bytes", None)
     st.session_state.pop("analyzed_file_id", None)
 
 uploaded = st.file_uploader("Choose a PDF", type=["pdf"], label_visibility="collapsed")
@@ -116,15 +122,21 @@ if uploaded:
         highlighted_b64 = data.get("highlighted_pdf_base64")
         highlighted_bytes = base64.b64decode(highlighted_b64) if highlighted_b64 else None
 
+        out_path = None
+        if highlighted_bytes:
+            with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
+                tmp.write(highlighted_bytes)
+                out_path = tmp.name
+
         st.session_state.analysis_result = result
-        st.session_state.analysis_highlighted_pdf_bytes = highlighted_bytes
+        st.session_state.analysis_out_path = out_path
         st.session_state.analyzed_file_id = current_file_id
         st.rerun()
 
     # Show results only for the currently selected file (after analyze or from session)
     result = st.session_state.get("analysis_result")
-    highlighted_pdf_bytes = st.session_state.get("analysis_highlighted_pdf_bytes")
-    if result and highlighted_pdf_bytes and st.session_state.get("analyzed_file_id") == current_file_id:
+    out_path = st.session_state.get("analysis_out_path")
+    if result and out_path and st.session_state.get("analyzed_file_id") == current_file_id and Path(out_path).exists():
         # Classification result
         st.subheader("Classification")
         maturity = result.get("maturity_date") or ""
@@ -191,13 +203,15 @@ if uploaded:
                 if suggested_total and total == "incorrect":
                     st.info(f"**Suggestion:** The total should be {suggested_total}")
 
-        preview_images = pdf_bytes_to_images(highlighted_pdf_bytes)
+        preview_images = pdf_to_images(out_path)
         for i, img_bytes in enumerate(preview_images):
             st.image(img_bytes, caption=f"Page {i + 1}", use_container_width=True)
 
+        with open(out_path, "rb") as f:
+            pdf_bytes = f.read()
         st.download_button(
             "Download highlighted PDF",
-            data=highlighted_pdf_bytes,
+            data=pdf_bytes,
             file_name=f"highlighted_{uploaded.name}",
             mime="application/pdf",
             use_container_width=True,
