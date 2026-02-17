@@ -28,6 +28,9 @@ build/
 # Nested clone / other repo
 AI_PDF_VALIDATOR/
 
+# Generated highlighted PDFs (temp files from API/Streamlit)
+highlighted_pdfs/tmp*.pdf
+
 # OS
 .DS_Store
 Thumbs.db

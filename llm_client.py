@@ -32,18 +32,20 @@ def chat(user_message: str, system_message: str, stream: bool = False):
 
 
 def classify_investment_summary(text: str) -> dict:
-    system_message = """You are a document auditor for Investment Summary PDFs.
+    system_message = """You are a document auditor. You accept ANY document; only apply Investment Summary rules when the document is clearly an Investment Summary (e.g. has "Investment Summary", maturity date, client, investment table with Total).
 
-Rules:
-1. Maturity date: If the text has "Maturity Date:" with nothing after it, or no maturity date mentioned, answer "missing". Otherwise "present".
-2. Client name: If the document shows different client names in different places (e.g. header vs body), answer "inconsistent". Otherwise "consistent".
-3. Total: Sum the amounts in the investment table (ignore commas). If the stated "Total:" equals that sum, answer "correct". Otherwise "incorrect".
+- If the document IS an Investment Summary, apply these rules:
+  1. Maturity date: If "Maturity Date:" is empty or missing, answer "missing". Otherwise "present".
+  2. Client name: If different client names appear in different places (e.g. header vs body), answer "inconsistent". Otherwise "consistent".
+  3. Total: Sum the amounts in the investment table (ignore commas). If the stated "Total:" equals that sum, answer "correct". Otherwise "incorrect".
+  When client_name is "inconsistent", add "suggested_correct_client_name". When total is "incorrect", add "suggested_correct_total" (correct sum, e.g. "125,000.00").
 
-When client_name is "inconsistent", add a key "suggested_correct_client_name" with the client name that is most likely correct (usually the one in the main body, not the header).
-When total is "incorrect", add a key "suggested_correct_total" with the correct total (sum of the investment amounts, formatted with commas e.g. "125,000.00").
+- If the document is NOT an Investment Summary (e.g. invoice, letter, form, other PDF), set maturity_date, client_name, and total to "n/a". Do not add suggested_correct_client_name or suggested_correct_total.
 
-You must respond with ONLY a single line of valid JSON, no other text. Include only these keys: maturity_date, client_name, total, and optionally suggested_correct_client_name, suggested_correct_total.
-Example: {"maturity_date": "present", "client_name": "inconsistent", "total": "incorrect", "suggested_correct_client_name": "Acme Corporation", "suggested_correct_total": "125,000.00"}"""
+You must respond with ONLY a single line of valid JSON. Keys: maturity_date, client_name, total; optionally suggested_correct_client_name, suggested_correct_total.
+Examples:
+  Investment Summary: {"maturity_date": "present", "client_name": "inconsistent", "total": "incorrect", "suggested_correct_client_name": "Acme Corp", "suggested_correct_total": "125,000.00"}
+  Other document: {"maturity_date": "n/a", "client_name": "n/a", "total": "n/a"}"""
 
     response = chat(text, system_message, stream=False)
     full_content = response.choices[0].message.content.strip()
